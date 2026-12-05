@@ -70,14 +70,16 @@ jobs:
           retention-days: 3
 
       # Site GitHub Pages (Source : GitHub Actions) : https://toro52.github.io/Pronostic-auto/
-      - uses: actions/configure-pages@v5
-        id: pages
-        continue-on-error: true
       - name: Préparer le site
-        if: steps.pages.outcome == 'success'
         run: mkdir -p _site && cp page/quinte.html _site/index.html
       - uses: actions/upload-pages-artifact@v3
-        if: steps.pages.outcome == 'success'
+
+  publier:
+    needs: routine
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploiement.outputs.page_url }}
+    steps:
       - uses: actions/deploy-pages@v4
-        if: steps.pages.outcome == 'success'
-        continue-on-error: true
+        id: deploiement
