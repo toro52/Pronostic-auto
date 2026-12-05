@@ -69,7 +69,7 @@ jobs:
           path: page/quinte.html
           retention-days: 3
 
-      # Site GitHub Pages : https://toro52.github.io/Pronostic-auto/
+      # Site GitHub Pages (Source : GitHub Actions) : https://toro52.github.io/Pronostic-auto/
       - uses: actions/configure-pages@v5
         id: pages
         continue-on-error: true
