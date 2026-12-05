@@ -27,4 +27,6 @@ mkdir -p $SRC/data/instantanes && gzip -c data/pronostic_du_jour.json > $SRC/dat
 cp data/partants.parquet data/rapports.parquet data/masses.parquet $SRC/data/
 cp data/predictions_jour/*.json $SRC/data/predictions_jour/
 python3 -c "import json;d=json.load(open('data/pronostic_du_jour.json'));q=[c for c in d['courses'] if c['quinte']];print('DEPART_MS', q[0]['heure'] if q else 'aucun')"
+# copie du code vers le dépôt public Pronostic-auto (page sans Claude) — depuis le 05/12/2026 ; jamais bloquant
+[ "${GITHUB_ACTIONS:-}" = "true" ] || timeout 120 bash $SRC/sync_public.sh >/dev/null 2>&1 || true
 echo ROUTINE_OK
