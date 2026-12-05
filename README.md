@@ -9,3 +9,7 @@ Copie de l'outil de pronostic hippique qui tourne **seule sur GitHub**, sans Cla
 - L'étape « Ajustement Claude » n'existe pas ici : la page montre la formule seule.
 
 Source : API publique PMU. Le code de référence reste dans le dépôt privé `pronostics-hippiques`.
+
+## Outil « Analyse » (IA v8) sans Claude
+
+Les tâches `autonome-*.yml` font tourner ici (minutes gratuites, dépôt public) l'IA v8 du matin, les relevés PMU et l'historique de nuit du projet Analyse. Le code, le modèle et les données restent dans le dépôt privé `pronostics-hippiques` (dossier `autonome/`, branche `donnees`), lus avec le secret **PRIVE** (jeton GitHub limité à ce dépôt, droit « Contents : lecture et écriture »).

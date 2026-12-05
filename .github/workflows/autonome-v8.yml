@@ -9,6 +9,9 @@ on:
     inputs:
       jour: { description: "Date AAAA-MM-JJ (vide = aujourd'hui)", required: false }
       publier: { description: "Publier pour l'appli si Claude ne l'a pas fait (oui/non)", required: false, default: "oui" }
+  push:
+    branches: [main]
+    paths: [".github/workflows/autonome-v8.yml"]
 permissions: { contents: write }
 concurrency: { group: donnees, cancel-in-progress: false }
 jobs:
