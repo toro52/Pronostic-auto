@@ -1,1 +1,11 @@
-# Pronostic-auto
+# Pronostic du jour — version automatique
+
+Copie de l'outil de pronostic hippique qui tourne **seule sur GitHub**, sans Claude.
+
+- Page du jour : https://toro52.github.io/Pronostic-auto/
+- Mise à jour : 11 h 15, puis toutes les heures de 12 h 47 à 19 h 47 (heure de Paris, heure d'hiver ; voir `.github/workflows/pronostic.yml`).
+- Relancer à la main : onglet **Actions** → « Pronostic du jour (sans Claude) » → **Run workflow**.
+- Chaque passage : mise à jour de l'historique PMU, formule (réentraînée), page. Les données d'un passage à l'autre sont gardées dans le cache GitHub ; s'il disparaît, l'historique du dépôt est rattrapé automatiquement.
+- L'étape « Ajustement Claude » n'existe pas ici : la page montre la formule seule.
+
+Source : API publique PMU. Le code de référence reste dans le dépôt privé `pronostics-hippiques`.

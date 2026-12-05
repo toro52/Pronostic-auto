@@ -1,0 +1,83 @@
+name: Pronostic du jour (sans Claude)
+
+# Horaires en UTC. Heure d'hiver (Paris = UTC+1) : 11 h 15, puis 12 h 47 → 19 h 47 à Paris.
+# À l'heure d'été (fin mars), retirer 1 h à chaque ligne.
+on:
+  schedule:
+    - cron: "15 10 * * *"
+    - cron: "47 11-18 * * *"
+  workflow_dispatch:
+    inputs:
+      jour:
+        description: "Date AAAA-MM-JJ (vide = aujourd'hui)"
+        required: false
+  push:
+    branches: [main]
+    paths: [".github/workflows/**", "ci/**"]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pronostic
+  cancel-in-progress: false
+
+jobs:
+  routine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: ci/requirements.txt
+
+      - name: Dépendances
+        run: pip install -r ci/requirements.txt
+
+      # Données (historique, archives) gardées d'une exécution à l'autre dans le cache GitHub.
+      # Si le cache a disparu, on repart des données du dépôt et mise_a_jour.py rattrape les jours manquants.
+      - name: Récupérer les données
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            data
+            page
+          key: donnees-${{ github.run_id }}
+          restore-keys: donnees-
+
+      - name: Routine (collecte, formule, page)
+        run: bash ci/routine_github.sh ${{ inputs.jour }}
+
+      - name: Garder les données pour la prochaine fois
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            data
+            page
+          key: donnees-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: page-du-jour
+          path: page/quinte.html
+          retention-days: 3
+
+      # Site GitHub Pages : https://toro52.github.io/Pronostic-auto/
+      - uses: actions/configure-pages@v5
+        id: pages
+        continue-on-error: true
+      - name: Préparer le site
+        if: steps.pages.outcome == 'success'
+        run: mkdir -p _site && cp page/quinte.html _site/index.html
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.pages.outcome == 'success'
+      - uses: actions/deploy-pages@v4
+        if: steps.pages.outcome == 'success'
+        continue-on-error: true
