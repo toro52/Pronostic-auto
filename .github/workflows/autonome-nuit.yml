@@ -1,0 +1,40 @@
+name: "Sans Claude : historique et temps (nuit)"
+# Tourne ici (dépôt public : minutes gratuites) ; code et données restent dans le dépôt privé pronostics-hippiques (secret PRIVE).
+# Copie des tâches Claude « Historique PMU (nuit) » 6h23 et « Temps de course » 23h17, réunies à 6h23 (Paris).
+# Compacte aussi la branche donnees (un seul commit) pour qu'elle ne grossisse pas.
+on:
+  schedule:
+    - cron: "23 4,5 * * *"
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: donnees, cancel-in-progress: false }
+jobs:
+  nuit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Heure de Paris
+        id: h
+        run: |
+          if [ "${{ github.event_name }}" = schedule ] && [ "$(TZ=Europe/Paris date +%H)" != 06 ]; then echo go=non >> $GITHUB_OUTPUT; else echo go=oui >> $GITHUB_OUTPUT; fi
+      - if: steps.h.outputs.go == 'oui'
+        uses: actions/checkout@v4
+        with: { repository: toro52/pronostics-hippiques, token: "${{ secrets.PRIVE }}", ref: main }
+      - if: steps.h.outputs.go == 'oui'
+        uses: actions/checkout@v4
+        with: { repository: toro52/pronostics-hippiques, token: "${{ secrets.PRIVE }}", ref: donnees, path: donnees, fetch-depth: 1 }
+      - if: steps.h.outputs.go == 'oui'
+        name: Historique PMU + temps de course
+        run: |
+          sudo apt-get install -y -qq poppler-utils >/dev/null || true
+          bash autonome/installer.sh donnees tout
+          cd /mnt/project-files/automatisation
+          python3 historique_pmu.py $(date -d '3 days ago' +%F) $(date -d yesterday +%F) | tail -3
+          for d in $(date -d '3 days ago' +%F) $(date -d '2 days ago' +%F) $(date -d yesterday +%F); do python3 collecte_temps.py $d | tail -1; done
+      - if: steps.h.outputs.go == 'oui'
+        name: Sauver et compacter
+        run: |
+          MOIS="$(date -d '3 days ago' +%Y%m) $(date +%Y%m)" bash autonome/emballer.sh donnees historique temps
+          cd donnees && AVANT=$(git rev-parse HEAD) && git checkout -q --orphan compact && git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Données au $(date +%F) (compactées)"
+          git push -q --force-with-lease=donnees:$AVANT origin compact:donnees && echo COMPACT_OK
