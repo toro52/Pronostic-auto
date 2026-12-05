@@ -1,0 +1,34 @@
+name: "Sans Claude : relevés PMU"
+# Tourne ici (dépôt public : minutes gratuites) ; code et données restent dans le dépôt privé pronostics-hippiques (secret PRIVE).
+# Copie des tâches Claude « Relevés PMU » (automatisation/collecte_cloud.py), toutes les 10 min de 11h à 21h (Paris).
+# Claude garde ses relevés toutes les 10 min ; ceux-ci servent de secours (autonome/rapatrier.sh).
+on:
+  schedule:
+    - cron: "5,15,25,35,45,55 9-20 * * *"
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: donnees, cancel-in-progress: false }
+jobs:
+  releve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Heure de Paris
+        id: h
+        run: |
+          H=$(TZ=Europe/Paris date +%-H)
+          if [ "${{ github.event_name }}" = schedule ] && { [ $H -lt 11 ] || [ $H -gt 21 ]; }; then echo go=non >> $GITHUB_OUTPUT; else echo go=oui >> $GITHUB_OUTPUT; fi
+          echo jour=$(TZ=Europe/Paris date +%Y%m%d) >> $GITHUB_OUTPUT
+      - if: steps.h.outputs.go == 'oui'
+        uses: actions/checkout@v4
+        with: { repository: toro52/pronostics-hippiques, token: "${{ secrets.PRIVE }}", ref: main, sparse-checkout: autonome }
+      - if: steps.h.outputs.go == 'oui'
+        uses: actions/checkout@v4
+        with: { repository: toro52/pronostics-hippiques, token: "${{ secrets.PRIVE }}", ref: donnees, path: donnees, fetch-depth: 1, sparse-checkout: collecte/cloud }
+      - if: steps.h.outputs.go == 'oui'
+        name: Relevé
+        run: |
+          bash autonome/installer.sh donnees releves
+          python3 /mnt/project-files/automatisation/collecte_cloud.py | tail -3
+          bash autonome/emballer.sh donnees cloud:${{ steps.h.outputs.jour }}
+          bash autonome/pousser_donnees.sh donnees "relevé ${{ steps.h.outputs.jour }} $(TZ=Europe/Paris date +%H:%M)"

@@ -1,0 +1,59 @@
+name: "Sans Claude : IA v8 du matin"
+# Tourne ici (dépôt public : minutes gratuites) ; code et données restent dans le dépôt privé pronostics-hippiques (secret PRIVE).
+# Copie de la tâche Claude 9h13 (etudes/ia_v7/publier.sh). Heure de Paris vérifiée au début (été/hiver).
+# Publie pour l'appli SEULEMENT si Claude ne l'a pas fait (autonome/publier_secours.sh).
+on:
+  schedule:
+    - cron: "13 7,8 * * *"
+  workflow_dispatch:
+    inputs:
+      jour: { description: "Date AAAA-MM-JJ (vide = aujourd'hui)", required: false }
+      publier: { description: "Publier pour l'appli si Claude ne l'a pas fait (oui/non)", required: false, default: "oui" }
+  push:
+    branches: [main]
+    paths: [".github/workflows/autonome-v8.yml"]
+permissions: { contents: write }
+concurrency: { group: donnees, cancel-in-progress: false }
+jobs:
+  v8:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Heure de Paris
+        id: h
+        run: |
+          J="${{ inputs.jour }}"; [ -n "$J" ] || J=$(TZ=Europe/Paris date +%F); echo "jour=$J" >> $GITHUB_OUTPUT
+          if [ "${{ github.event_name }}" = schedule ] && [ "$(TZ=Europe/Paris date +%H)" != 09 ]; then echo go=non >> $GITHUB_OUTPUT; else echo go=oui >> $GITHUB_OUTPUT; fi
+      - if: steps.h.outputs.go == 'oui'
+        uses: actions/checkout@v4
+        with: { repository: toro52/pronostics-hippiques, token: "${{ secrets.PRIVE }}", ref: main }
+      - if: steps.h.outputs.go == 'oui'
+        uses: actions/checkout@v4
+        with: { repository: toro52/pronostics-hippiques, token: "${{ secrets.PRIVE }}", ref: donnees, path: donnees, fetch-depth: 1 }
+      - if: steps.h.outputs.go == 'oui'
+        uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - if: steps.h.outputs.go == 'oui'
+        name: Préparation (paquets, mémoire, données)
+        run: |
+          pip install -q lightgbm==4.7.0 numpy scipy
+          sudo fallocate -l 8G /swapfile2 && sudo chmod 600 /swapfile2 && sudo mkswap /swapfile2 >/dev/null && sudo swapon /swapfile2 || true
+          bash autonome/installer.sh donnees tout
+      - if: steps.h.outputs.go == 'oui'
+        name: IA v8 + tickets + courses sensibles + v8.0
+        run: |
+          D=${{ steps.h.outputs.jour }}; P=/mnt/project-files
+          bash $P/etudes/ia_v7/v8_du_jour.sh $D | tail -3
+          python3 -I $P/etudes/reprise_2211/tickets_jour.py $D || echo TICKETS_ERREUR
+          python3 -I $P/etudes/courses_sensibles/sens_jour.py $D || echo SENS_ERREUR
+          python3 -I $P/etudes/refonte_0412/v80_jour.py $D || echo V80_ERREUR
+          mkdir -p donnees/sorties/jour && cp /tmp/claude-0/k/jour.jsonl donnees/sorties/jour/${D//-/}.jsonl
+      - if: steps.h.outputs.go == 'oui'
+        name: Sauver (branche donnees)
+        run: |
+          D=${{ steps.h.outputs.jour }}
+          MOIS=$(date -d $D +%Y%m) bash autonome/emballer.sh donnees equidia sorties:${D//-/}
+          bash autonome/pousser_donnees.sh donnees "v8 du $D (GitHub)"
+      - if: steps.h.outputs.go == 'oui' && inputs.publier != 'non'
+        name: Publier pour l'appli si Claude absent
+        run: bash autonome/publier_secours.sh ${{ steps.h.outputs.jour }}
