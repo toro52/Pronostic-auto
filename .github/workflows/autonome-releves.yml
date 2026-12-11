@@ -17,7 +17,7 @@ jobs:
         id: h
         run: |
           H=$(TZ=Europe/Paris date +%-H)
-          if [ "${{ github.event_name }}" = schedule ] && { [ $H -lt 11 ] || [ $H -gt 21 ]; }; then echo go=non >> $GITHUB_OUTPUT; else echo go=oui >> $GITHUB_OUTPUT; fi
+          if [ "${{ github.event_name }}" = schedule ] && { [ $H -lt 10 ] || [ $H -gt 22 ]; }; then echo go=non >> $GITHUB_OUTPUT; else echo go=oui >> $GITHUB_OUTPUT; fi
           echo jour=$(TZ=Europe/Paris date +%Y%m%d) >> $GITHUB_OUTPUT
       - if: steps.h.outputs.go == 'oui'
         uses: actions/checkout@v4

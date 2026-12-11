@@ -4,7 +4,7 @@ name: "Sans Claude : IA v8 du matin"
 # Publie pour l'appli SEULEMENT si Claude ne l'a pas fait (autonome/publier_secours.sh).
 on:
   schedule:
-    - cron: "13 7,8 * * *"
+    - cron: "13,43 7,8,9,10,11 * * *"
   workflow_dispatch:
     inputs:
       jour: { description: "Date AAAA-MM-JJ (vide = aujourd'hui)", required: false }
@@ -19,11 +19,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Heure de Paris
+      - name: Heure de Paris et rattrapage
         id: h
+        env: { GH_TOKEN: "${{ secrets.PRIVE }}" }
         run: |
           J="${{ inputs.jour }}"; [ -n "$J" ] || J=$(TZ=Europe/Paris date +%F); echo "jour=$J" >> $GITHUB_OUTPUT
-          if [ "${{ github.event_name }}" = schedule ] && [ "$(TZ=Europe/Paris date +%H)" != 09 ]; then echo go=non >> $GITHUB_OUTPUT; else echo go=oui >> $GITHUB_OUTPUT; fi
+          H=$(TZ=Europe/Paris date +%-H); go=oui
+          # GitHub lance souvent les tâches programmées avec des heures de retard : on rattrape tant que la v8 du jour manque (9h-19h).
+          if [ "${{ github.event_name }}" = schedule ]; then
+            { [ $H -lt 9 ] || [ $H -gt 19 ]; } && go=non
+            gh api "repos/toro52/pronostics-hippiques/contents/sorties/ia_v7/ia_v7_${J//-/}.json?ref=donnees" --silent 2>/dev/null && go=non
+          fi
+          echo "go=$go" >> $GITHUB_OUTPUT; echo "heure $H, lancer : $go"
       - if: steps.h.outputs.go == 'oui'
         uses: actions/checkout@v4
         with: { repository: toro52/pronostics-hippiques, token: "${{ secrets.PRIVE }}", ref: main }
