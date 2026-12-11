@@ -29,5 +29,5 @@ jobs:
               python3 /mnt/project-files/automatisation/collecte_cloud.py | tail -2 || echo RELEVE_ERREUR
               bash autonome/emballer.sh donnees cloud:$J >/dev/null && bash autonome/pousser_donnees.sh donnees "relevé $J $(TZ=Europe/Paris date +%H:%M)" || echo POUSSEE_ERREUR
             elif [ $H -ge 22 ]; then echo "22h passées : fin"; break; fi
-            sleep $(( 600 - $(date +%s) % 600 + 300 ))   # prochain relevé à hh:x5
+            d=$(( (900 - $(date +%s) % 600) % 600 )); sleep $(( d < 60 ? d + 600 : d ))   # prochain relevé à hh:x5
           done
