@@ -1,10 +1,11 @@
 name: "Sans Claude : IA v8 du matin"
 # Tourne ici (dépôt public : minutes gratuites) ; code et données restent dans le dépôt privé pronostics-hippiques (secret PRIVE).
+# Un lancement par heure ; chacun attend 9h13 si besoin, et s'arrête si la v8 GitHub du jour existe déjà.
 # Copie de la tâche Claude 9h13 (etudes/ia_v7/publier.sh). Heure de Paris vérifiée au début (été/hiver).
 # Publie pour l'appli SEULEMENT si Claude ne l'a pas fait (autonome/publier_secours.sh).
 on:
   schedule:
-    - cron: "13 7,8 * * *"
+    - cron: "13 * * * *"
   workflow_dispatch:
     inputs:
       jour: { description: "Date AAAA-MM-JJ (vide = aujourd'hui)", required: false }
@@ -13,17 +14,28 @@ on:
     branches: [main]
     paths: [".github/workflows/autonome-v8.yml"]
 permissions: { contents: write }
-concurrency: { group: donnees, cancel-in-progress: false }
+concurrency: { group: matin, cancel-in-progress: false }
 jobs:
   v8:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 350
     steps:
-      - name: Heure de Paris
+      - name: Attendre l'heure (GitHub démarre souvent en retard ou en avance)
         id: h
+        env: { GH_TOKEN: "${{ secrets.PRIVE }}" }
         run: |
           J="${{ inputs.jour }}"; [ -n "$J" ] || J=$(TZ=Europe/Paris date +%F); echo "jour=$J" >> $GITHUB_OUTPUT
-          if [ "${{ github.event_name }}" = schedule ] && [ "$(TZ=Europe/Paris date +%H)" != 09 ]; then echo go=non >> $GITHUB_OUTPUT; else echo go=oui >> $GITHUB_OUTPUT; fi
+          go=oui
+          if [ "${{ github.event_name }}" = schedule ]; then
+            if gh api "repos/toro52/pronostics-hippiques/contents/sorties/ia_v7/ia_v7_${J//-/}.json?ref=donnees" --silent 2>/dev/null; then echo "déjà fait du jour"; go=non; fi
+            CIBLE=$(TZ=Europe/Paris date -d "$J 09:13" +%s); MAINT=$(date +%s); LIMITE=$(TZ=Europe/Paris date -d "$J 19:00" +%s)
+            if [ $go = oui ] && [ $MAINT -lt $CIBLE ]; then
+              if [ $(( CIBLE - MAINT )) -le $(( 300*60 )) ]; then echo "attente jusqu'à 09:13"; sleep $(( CIBLE - MAINT )); else go=non; fi
+            fi
+            if [ $(date +%s) -gt $LIMITE ]; then go=non; fi
+            if [ $go = oui ] && gh api "repos/toro52/pronostics-hippiques/contents/sorties/ia_v7/ia_v7_${J//-/}.json?ref=donnees" --silent 2>/dev/null; then go=non; fi
+          fi
+          echo "go=$go" >> $GITHUB_OUTPUT; echo "lancer : $go"
       - if: steps.h.outputs.go == 'oui'
         uses: actions/checkout@v4
         with: { repository: toro52/pronostics-hippiques, token: "${{ secrets.PRIVE }}", ref: main }
