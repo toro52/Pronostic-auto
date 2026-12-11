@@ -4,26 +4,31 @@ name: "Sans Claude : historique et temps (nuit)"
 # Compacte aussi la branche donnees (un seul commit) pour qu'elle ne grossisse pas.
 on:
   schedule:
-    - cron: "23 4,5,7,9,11,13,15 * * *"
+    - cron: "23 * * * *"
   workflow_dispatch:
 permissions: { contents: write }
-concurrency: { group: donnees, cancel-in-progress: false }
+concurrency: { group: nuit, cancel-in-progress: false }
 jobs:
   nuit:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 350
     steps:
-      - name: Heure de Paris et rattrapage
+      - name: Attendre l'heure (GitHub démarre souvent en retard ou en avance)
         id: h
         env: { GH_TOKEN: "${{ secrets.PRIVE }}" }
         run: |
-          H=$(TZ=Europe/Paris date +%-H); go=oui; J=$(TZ=Europe/Paris date +%Y%m%d)
-          # Tâches programmées souvent en retard : une fois par jour, dès 6h, tant que le repère du jour manque.
+          J=$(TZ=Europe/Paris date +%F); echo "jour=$J" >> $GITHUB_OUTPUT
+          go=oui
           if [ "${{ github.event_name }}" = schedule ]; then
-            [ $H -lt 6 ] && go=non
-            gh api "repos/toro52/pronostics-hippiques/contents/sorties/nuit/$J?ref=donnees" --silent 2>/dev/null && go=non
+            if gh api "repos/toro52/pronostics-hippiques/contents/sorties/nuit/$(TZ=Europe/Paris date +%Y%m%d)?ref=donnees" --silent 2>/dev/null; then echo "déjà fait du jour"; go=non; fi
+            CIBLE=$(TZ=Europe/Paris date -d "$J 06:23" +%s); MAINT=$(date +%s); LIMITE=$(TZ=Europe/Paris date -d "$J 23:00" +%s)
+            if [ $go = oui ] && [ $MAINT -lt $CIBLE ]; then
+              if [ $(( CIBLE - MAINT )) -le $(( 300*60 )) ]; then echo "attente jusqu'à 06:23"; sleep $(( CIBLE - MAINT )); else go=non; fi
+            fi
+            if [ $(date +%s) -gt $LIMITE ]; then go=non; fi
+            if [ $go = oui ] && gh api "repos/toro52/pronostics-hippiques/contents/sorties/nuit/$(TZ=Europe/Paris date +%Y%m%d)?ref=donnees" --silent 2>/dev/null; then go=non; fi
           fi
-          echo "go=$go" >> $GITHUB_OUTPUT; echo "heure $H, lancer : $go"
+          echo "go=$go" >> $GITHUB_OUTPUT; echo "lancer : $go"
       - if: steps.h.outputs.go == 'oui'
         uses: actions/checkout@v4
         with: { repository: toro52/pronostics-hippiques, token: "${{ secrets.PRIVE }}", ref: main }
@@ -43,6 +48,8 @@ jobs:
         run: |
           MOIS="$(date -d '15 days ago' +%Y%m) $(date +%Y%m)" bash autonome/emballer.sh donnees historique temps
           mkdir -p donnees/sorties/nuit && date > donnees/sorties/nuit/$(TZ=Europe/Paris date +%Y%m%d)
+          bash autonome/pousser_donnees.sh donnees "Historique et temps au $(date +%F)"
+          # compactage (un seul commit) ; s'il croise un relevé, on le refera la nuit suivante
           cd donnees && AVANT=$(git rev-parse HEAD) && git checkout -q --orphan compact && git add -A
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Données au $(date +%F) (compactées)"
-          git push -q --force-with-lease=donnees:$AVANT origin compact:donnees && echo COMPACT_OK
+          git push -q --force-with-lease=donnees:$AVANT origin compact:donnees && echo COMPACT_OK || echo COMPACT_REPORTE

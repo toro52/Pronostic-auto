@@ -1,34 +1,33 @@
 name: "Sans Claude : relevés PMU"
 # Tourne ici (dépôt public : minutes gratuites) ; code et données restent dans le dépôt privé pronostics-hippiques (secret PRIVE).
-# Copie des tâches Claude « Relevés PMU » (automatisation/collecte_cloud.py), toutes les 10 min de 11h à 21h (Paris).
-# Claude garde ses relevés toutes les 10 min ; ceux-ci servent de secours (autonome/rapatrier.sh).
+# Copie des tâches Claude « Relevés PMU » (automatisation/collecte_cloud.py) : un relevé toutes les 10 min de 10h à 22h (Paris).
+# GitHub démarre les tâches programmées avec des heures de retard : chaque lancement tourne donc en boucle jusqu'à 5h45,
+# et les lancements suivants attendent leur tour (concurrence) : la boucle se relaie sans trou.
 on:
   schedule:
-    - cron: "5,15,25,35,45,55 9-20 * * *"
+    - cron: "7 * * * *"
   workflow_dispatch:
 permissions: { contents: write }
-concurrency: { group: donnees, cancel-in-progress: false }
+concurrency: { group: releves, cancel-in-progress: false }
 jobs:
   releve:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 355
     steps:
-      - name: Heure de Paris
-        id: h
-        run: |
-          H=$(TZ=Europe/Paris date +%-H)
-          if [ "${{ github.event_name }}" = schedule ] && { [ $H -lt 10 ] || [ $H -gt 22 ]; }; then echo go=non >> $GITHUB_OUTPUT; else echo go=oui >> $GITHUB_OUTPUT; fi
-          echo jour=$(TZ=Europe/Paris date +%Y%m%d) >> $GITHUB_OUTPUT
-      - if: steps.h.outputs.go == 'oui'
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with: { repository: toro52/pronostics-hippiques, token: "${{ secrets.PRIVE }}", ref: main, sparse-checkout: autonome }
-      - if: steps.h.outputs.go == 'oui'
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with: { repository: toro52/pronostics-hippiques, token: "${{ secrets.PRIVE }}", ref: donnees, path: donnees, fetch-depth: 1, sparse-checkout: collecte/cloud }
-      - if: steps.h.outputs.go == 'oui'
-        name: Relevé
+      - name: Relevés en boucle (10h-22h Paris)
         run: |
           bash autonome/installer.sh donnees releves
-          python3 /mnt/project-files/automatisation/collecte_cloud.py | tail -3
-          bash autonome/emballer.sh donnees cloud:${{ steps.h.outputs.jour }}
-          bash autonome/pousser_donnees.sh donnees "relevé ${{ steps.h.outputs.jour }} $(TZ=Europe/Paris date +%H:%M)"
+          FIN=$(( $(date +%s) + 345*60 ))
+          while [ $(date +%s) -lt $FIN ]; do
+            H=$(TZ=Europe/Paris date +%-H)
+            if [ $H -ge 10 ] && [ $H -lt 22 ]; then
+              J=$(TZ=Europe/Paris date +%Y%m%d)
+              python3 /mnt/project-files/automatisation/collecte_cloud.py | tail -2 || echo RELEVE_ERREUR
+              bash autonome/emballer.sh donnees cloud:$J >/dev/null && bash autonome/pousser_donnees.sh donnees "relevé $J $(TZ=Europe/Paris date +%H:%M)" || echo POUSSEE_ERREUR
+            elif [ $H -ge 22 ]; then echo "22h passées : fin"; break; fi
+            sleep $(( 600 - $(date +%s) % 600 + 300 ))   # prochain relevé à hh:x5
+          done
