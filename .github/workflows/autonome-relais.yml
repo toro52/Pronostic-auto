@@ -1,0 +1,40 @@
+name: "Sans Claude : relais (réveil des tâches)"
+# GitHub ne lance les tâches programmées de ce dépôt qu'environ une fois par jour, à une heure au hasard.
+# Ce relais tourne en continu : toutes les 5 min, il lance (workflow_dispatch) la nuit à 6h23, la v8 à 9h13 et les relevés
+# de 10h à 22h (Paris) s'ils ne sont ni faits ni en cours ; avant ses 6 h, il se relance lui-même (choix de Salut, 12/12).
+# La concurrence ne garde qu'un seul relais en attente : un lancement programmé en plus ne crée pas de 2e chaîne.
+on:
+  schedule:
+    - cron: "41 * * * *"   # filet : redémarre la chaîne si elle s'est cassée
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/autonome-relais.yml"]
+permissions: { actions: write, contents: read }
+concurrency: { group: relais, cancel-in-progress: false }
+jobs:
+  relais:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Réveiller les tâches à leur heure
+        env: { GH_TOKEN: "${{ github.token }}", PRIVE: "${{ secrets.PRIVE }}", R: "${{ github.repository }}" }
+        run: |
+          actif() { gh api "repos/$R/actions/workflows/$1/runs?per_page=10" --jq '[.workflow_runs[]|select(.status!="completed")]|length'; }
+          fait() { GH_TOKEN=$PRIVE gh api "repos/toro52/pronostics-hippiques/contents/$1?ref=donnees" --silent 2>/dev/null; }
+          declare -A DER
+          lance() { # wf : au plus un lancement par 30 min, et seulement si aucun n'est en cours
+            [ $(( $(date +%s) - ${DER[$1]:-0} )) -ge 1800 ] && [ "$(actif $1)" = 0 ] || return 0
+            gh api -X POST "repos/$R/actions/workflows/$1/dispatches" -f ref=main && DER[$1]=$(date +%s) && echo "$(TZ=Europe/Paris date +%H:%M) lancé : $1" || echo "ERREUR lancement $1"; }
+          FIN=$(( $(date +%s) + 340*60 ))
+          while [ $(date +%s) -lt $FIN ]; do
+            J=$(TZ=Europe/Paris date +%Y%m%d); HM=$((10#$(TZ=Europe/Paris date +%H%M)))
+            if [ $HM -ge 623 ] && [ $HM -lt 2300 ] && ! fait sorties/nuit/$J; then lance autonome-nuit.yml; fi
+            if [ $HM -ge 913 ] && [ $HM -lt 1900 ] && ! fait sorties/ia_v7/ia_v7_$J.json; then lance autonome-v8.yml; fi
+            if [ $HM -ge 1000 ] && [ $HM -lt 2150 ]; then lance autonome-releves.yml; fi
+            sleep 300
+          done
+      - name: Se relancer (maillon suivant)
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/autonome-relais.yml/dispatches" -f ref=main && echo RELAIS_SUIVANT_OK
