@@ -59,12 +59,13 @@ jobs:
           python3 -I $P/etudes/reprise_2211/tickets_jour.py $D || echo TICKETS_ERREUR
           python3 -I $P/etudes/courses_sensibles/sens_jour.py $D || echo SENS_ERREUR
           python3 -I $P/etudes/refonte_0412/v80_jour.py $D || echo V80_ERREUR
+          mkdir -p $P/etudes/pronos_pmu/direct/gels && python3 -I $P/etudes/pronos_pmu/direct/gel_pmu.py $D || echo GEL_PMU_ERREUR  # 22/12 : test à blanc « Oublié du PMU »
           mkdir -p donnees/sorties/jour && cp /tmp/claude-0/k/jour.jsonl donnees/sorties/jour/${D//-/}.jsonl
       - if: steps.h.outputs.go == 'oui'
         name: Sauver (branche donnees)
         run: |
           D=${{ steps.h.outputs.jour }}
-          MOIS=$(date -d $D +%Y%m) bash autonome/emballer.sh donnees equidia sorties:${D//-/}
+          MOIS=$(date -d $D +%Y%m) bash autonome/emballer.sh donnees equidia sorties:${D//-/} pmugel:${D//-/}
           bash autonome/pousser_donnees.sh donnees "v8 du $D (GitHub)"
       - if: steps.h.outputs.go == 'oui' && inputs.publier != 'non'
         name: Publier pour l'appli si Claude absent
